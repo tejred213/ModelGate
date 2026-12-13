@@ -173,7 +173,7 @@ NEG_CLOSE = [
     "Asking for a refund.",
     "Avoid this one.",
     "Waste of money.",
-    "Expected much better.",
+    "Expected far more from it.",
     "Very disappointing overall.",
     "Regret buying it.",
 ]
@@ -185,7 +185,7 @@ HARD_POS = [
     "Nothing broke in {n} months, the {aspect} holds up.",
 ]
 HARD_NEG = [
-    "I wanted to love this {product} but it is not it.",
+    "I really wanted to love this {product}, it looked great online.",
     "Great idea, but the {aspect} is a letdown.",
     "Looks nice in photos, the {aspect} is another story.",
     "Perfect for about {n} days, then the {aspect} gave up.",

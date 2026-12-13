@@ -1,0 +1,9 @@
+id: category
+type: classification
+description: Which product category is the review about?
+input_field: text
+label_field: category
+split: test
+graders:
+  - type: exact
+metrics: [accuracy, f1_macro]

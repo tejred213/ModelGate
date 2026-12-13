@@ -1,0 +1,15 @@
+id: sentiment
+type: classification
+input_field: text
+label_field: label
+split: test
+labels: [neg, pos]
+positive_label: neg
+graders:
+  - type: exact
+  - type: llm_judge
+    judge: stub
+    rubric: >-
+      The candidate answer is a sentiment label for the review. Pass it if the label matches
+      the overall sentiment the reviewer expresses, taking negation and sarcasm into account.
+metrics: [accuracy, f1_macro, pr_auc]

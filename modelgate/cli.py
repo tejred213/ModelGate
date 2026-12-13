@@ -10,6 +10,7 @@ import typer
 
 from . import __version__
 from .lens.cli import app as lens_app
+from .probe.cli import app as probe_app
 
 app = typer.Typer(
     help="ModelGate - a model release gate built from five standalone tools that talk only "
@@ -17,6 +18,7 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+app.add_typer(probe_app, name="probe")
 app.add_typer(lens_app, name="lens")
 
 schema_app = typer.Typer(help="Artifact JSON Schemas.", no_args_is_help=True)
