@@ -48,35 +48,36 @@ task       type            split  labels                                    grad
 category   classification  test   electronics,fitness,home,kitchen,outdoor  exact            accuracy,f1_macro
 sentiment  classification  test   neg,pos                                   exact,llm_judge  accuracy,f1_macro,pr_auc
 
-judge calibration (stub, task 'sentiment', n=60): agreement 0.85, Cohen's kappa 0.70
+judge calibration (stub, task 'sentiment', n=60): agreement 0.83, Cohen's kappa 0.67
   position bias: first-slot rate 0.50, order consistency 1.00 -> ok
   verbosity bias: length/score r = +0.00 -> ok
 
-lint: label_noise_est=0.112 (candidate_consensus (3 candidates)), redundancy=0.000, saturated tasks=1
+lint: label_noise_est=0.097 (candidate_consensus (3 candidates)), redundancy=0.000, saturated tasks=1
 contamination: 30/200 eval examples (overlap_ratio=0.150)
-  pe-0003 <- pt-copy-24 (100%): Great humidifier for 24 dollars. Even the fabric is well made. ...
+  pe-0002 <- pt-copy-15 (100%): Excellent sleeping bag, very happy. Even the lining is well made. ...
 
-6 flag(s):
+5 flag(s):
   ! saturation: every candidate scores >= 95% accuracy on 'category' (cand-1=0.990, cand-2=0.985, cand-3=0.995); this task cannot separate them
   ! min-n: 'category' class:fitness has n=24 < 30
-  ! min-n: 'category' class:outdoor has n=27 < 30
-  ! label noise: ~11% of 'sentiment' labels contradict a unanimous candidate consensus; scores are capped and comparisons blurred
+  ! label noise: ~10% of 'sentiment' labels contradict a unanimous candidate consensus; scores are capped and comparisons blurred
   ! ci-width: 'sentiment' accuracy 95% CI is 0.110 wide (> 0.1); differences below that are noise
   ! contamination: 30/200 eval examples (15.0%) overlap training records (>= 50% of their 8-grams)
 ```
 
 The generator injected exactly 10% label noise and 30 contaminated examples. Probe recovers
-both numbers (11% and 30/200).
+both numbers (an estimated 9.7% and 30/200).
 
 ```text
 $ modelgate probe grade evalpack.json --predictions .../cand-1.jsonl
 task       metric           value [95% CI]        n
 ---------  ---------------  --------------------  ---
 category   accuracy         0.990 [0.975, 1.000]  200
-sentiment  accuracy         0.790 [0.735, 0.845]  200
-sentiment  pr_auc           0.681 [0.565, 0.789]  200
-sentiment  judge_pass_rate  0.775 [0.715, 0.825]  200
-exact vs judge agreement on 'sentiment': 0.805
+category   f1_macro         0.992 [0.979, 1.000]  200
+sentiment  accuracy         0.820 [0.770, 0.870]  200
+sentiment  f1_macro         0.802 [0.743, 0.856]  200
+sentiment  pr_auc           0.764 [0.665, 0.851]  200
+sentiment  judge_pass_rate  0.815 [0.755, 0.865]  200
+exact vs judge agreement on 'sentiment': 0.855
 ```
 
 ## Task spec (YAML)

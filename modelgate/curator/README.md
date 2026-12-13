@@ -48,16 +48,16 @@ records that carry a `split` field, keep their split. Everything else is split b
 (5 exact, 3 embedded in a longer review). Curator's report matches that ground truth exactly:
 
 ```text
-Curator - 1331 raw records from examples/data/raw (reviews.jsonl: 1131, test.jsonl: 200 pinned->test)
+Curator - 1431 raw records from examples/data/raw (reviews.jsonl: 1131, test.jsonl: 300 pinned->test)
 check             found  removed  detail
 ----------------  -----  -------  -------------------------------------------------------------
 exact duplicates  14     14       identical after normalisation
 near duplicates   9      9        char-5-shingle Jaccard >= 0.8
 pii               14     0        6 emails, 5 phones, 3 names in 14 records (redacted)
 leakage           8      8        held-out examples copied into lower splits (exact 5, ngram 3)
-records: 1331 -> 1300
-splits: train 989 | val 111 | test 200  (seed 0, stratified by label)
-labels: neg 0.269 | pos 0.731
+records: 1431 -> 1400
+splits: train 990 | val 110 | test 300  (seed 0, stratified by label)
+labels: neg 0.268 | pos 0.732
 
 expected          want  got  status
 ----------------  ----  ---  ------

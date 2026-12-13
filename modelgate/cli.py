@@ -11,6 +11,7 @@ import typer
 from . import __version__
 from .curator.cli import curate_cmd
 from .forge.cli import app as forge_app
+from .gate.cli import app as gate_app
 from .lens.cli import app as lens_app
 from .probe.cli import app as probe_app
 
@@ -24,6 +25,7 @@ app.command("curate")(curate_cmd)
 app.add_typer(probe_app, name="probe")
 app.add_typer(lens_app, name="lens")
 app.add_typer(forge_app, name="forge")
+app.add_typer(gate_app, name="gate")
 
 schema_app = typer.Typer(help="Artifact JSON Schemas.", no_args_is_help=True)
 app.add_typer(schema_app, name="schema")

@@ -1,0 +1,18 @@
+# Release policy for the sentiment model (used by examples/pipeline.sh).
+# Paths resolve against the current directory first, then this file's directory.
+version: 1
+baseline: runs/baseline/run.json
+rules:
+  # Absolute floor: the whole 95% CI must clear it.
+  - { metric: accuracy, task: "*", min: 0.80 }
+  # No accuracy regression vs production... (Lens: accuracy alone is blind to minority-class
+  # regressions, so the next rule exists)
+  - { metric: accuracy, task: sentiment, relative_to: baseline, min_delta: -0.02 }
+  # No regression on the rare class we actually act on.
+  - { metric: pr_auc, task: sentiment, relative_to: baseline, min_delta: -0.02 }
+  # Scores drive auto-escalation thresholds, so they must stay calibrated.
+  - { metric: ece, task: "*", max: 0.10 }
+  # Serving budget.
+  - { metric: p95_latency_ms, max: 500 }
+pareto: { x: total_usd, y: pr_auc, task: sentiment }
+select: knee

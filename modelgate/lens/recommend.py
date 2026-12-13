@@ -67,7 +67,9 @@ def rule_cls_imbalanced(task: TaskSpec, p: DataProfile) -> list[Rec] | None:
     prevalence = p.class_counts.get(str(pos), 0) / p.n if p.n else 0.0
     const = f"A constant '{p.majority_label}' predictor already scores {share:.2f} accuracy"
     recs = []
-    if p.has_scores:
+    # Without sample predictions we cannot see whether the model emits scores; assume it can
+    # (any classifier with a softmax does) and say so in the caveats.
+    if p.has_scores or not p.has_predictions:
         recs.append(
             _rec(
                 "pr_auc",
@@ -137,7 +139,9 @@ def rule_cls_balanced(task: TaskSpec, p: DataProfile) -> list[Rec] | None:
 
 
 def rule_calibration(task: TaskSpec, p: DataProfile) -> list[Rec] | None:
-    if task.type not in ("classification", "ordinal") or not p.has_scores:
+    if task.type not in ("classification", "ordinal"):
+        return None
+    if p.has_predictions and not p.has_scores:
         return None
     return [
         _rec(
@@ -318,7 +322,10 @@ def recommend(
         if isinstance(data, MLData):
             caveats.append("Per-label F1 is available via `modelgate probe grade`.")
     else:
-        caveats.append("No --sample predictions given: recommendations use labels only.")
+        caveats.append(
+            "No --sample predictions given: recommendations use labels only and assume the "
+            "model emits per-class scores (needed for PR-AUC/ECE; otherwise use F1)."
+        )
 
     primary = next((r.metric for r in recs if r.role == "primary"), "accuracy")
     return MetricsReport(

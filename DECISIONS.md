@@ -34,6 +34,49 @@ Each decision was made without asking, with a one-line reason. Newest at the bot
 - **`minority_shift` targets the smallest stratum.** The stratum is `task.stratum_field` if set, otherwise the gold label, so by default it is the rare class. Confidence is mixed 75% toward uniform, which preserves the argmax, and 10% of the stratum's *correct* predictions are flipped. That combination makes the regression realistic: mostly lost confidence, plus a few extra errors.
 - **The recommender is an ordered list of plain functions**, not a config DSL. Rules are then easy to read, unit-test and extend, and every recommendation carries the rule ID that fired it.
 
+- **With labels only (no `--sample`), the recommender assumes the model emits scores.** Any softmax classifier does, and a missing sample says nothing about scores. The assumption is stated in the report's caveats.
+
+## Probe
+
+- **`exact` grading always runs**, because accuracy, F1 and PR-AUC are defined on it. `llm_judge` adds `judge_pass_rate` and an exact-vs-judge agreement figure on top.
+- **Judge calibration uses known-correctness candidates** (half gold, half a wrong label) on a hash-chosen sample of 60. Agreement and kappa then measure the *judge*, not some model's accuracy.
+- **Position bias = swap test.** The same pairwise question is asked in both orders. It is flagged when the first-slot pick rate leaves 0.5 ± 0.1 or order consistency drops below 0.85. **Verbosity bias** = correlation between answer length and score on a design where length is independent of correctness, flagged when |r| > 0.2.
+- **`StubJudge` is a lexicon judge on sentiment labels.** That makes it genuinely fallible (negation and sarcasm fool it), so calibration numbers are realistic rather than a trivial 1.0. On other label sets it does reference-guided matching with a fixed hash-chosen error rate.
+- **Label noise is a candidate-consensus estimate**: among examples where every candidate agrees, the share that disagrees with the gold label. Without at least 2 candidates, it falls back to judge disagreement, explicitly labelled an upper bound and not raised as a lint flag.
+- **Contamination is an exact normalised copy, or ≥ 50% of an eval example's word 8-grams inside one training record.** Containment catches embedded copies that Jaccard similarity misses.
+- **`probe build --strict` exits 1 on any lint flag**, so the eval set itself can be a CI check. Without it, lint informs and does not block.
+
+## Curator
+
+- **Dedupe runs within each split group, leakage runs across groups.** A frozen benchmark copied into the training pool is then reported (and removed) as *leakage*, not swallowed as an ordinary duplicate.
+- **Frozen splits are pinned by file name** (`test.jsonl`, `eval.jsonl`, `val.jsonl`, ...) or by a per-record `split` field. Everything else is split by `sha256(seed, id)` with per-label cumulative rounding, so assignment is independent of file order and counts add up exactly.
+- **Near-dedupe is an exact similarity join** (prefix filtering over rarest-first char-5 shingles), not MinHash. Ground-truth counts then match exactly, with no false negatives from approximation.
+- **Leakage removes the lower-split copy and keeps the held-out example.** The eval set stays intact and the model loses only the training copy. `eval_examples_in_train` counts held-out examples found in *any* less held-out split.
+- **The PII name detector is a gazetteer**, minus names that double as months or common words (May, June, Will, Mark), followed by a capitalised surname. Precision beats recall for a tripwire, and the README says so.
+- **`--expect` turns injected or known counts into an assertion**, so data-pipeline regressions fail CI.
+
+## Forge
+
+- **The mock profile comes from documented monotone rules** (`backends/mock.py`). Rank and epochs raise separation; learning rate costs separation quadratically in decades; above ~2× the sweet spot the run is "unstable". The demo's trade-offs are then explainable, not magic numbers.
+- **Instability is modelled as confidence collapse on minority-class inputs** (logits shrunk toward the prior) plus overconfidence elsewhere. This is the regression accuracy cannot see; a majority-class bias alone leaves PR-AUC unchanged (ranking is threshold-invariant), so it would not demonstrate anything.
+- **Scores come from a calibrated binormal model with mostly shared noise** (0.8 shared, 0.6 own). Hard examples are hard for every model, as in reality, which makes paired comparisons meaningful.
+- **Forge writes predictions, not metrics.** `run.json` stays `evaluation_status: pending` until an evaluator fills it in, so training and judging stay separate concerns.
+- **The peft backend uses `transformers.Trainer` + `peft.get_peft_model` with a sequence-classification head**, not `trl`. `trl.SFTTrainer` is for generative SFT; for classification it would add a dependency without adding behaviour.
+- **The demo's frozen test set is 300 examples**, so the 95% CIs are tight enough for the demo's verdicts to be decisive.
+
+## Gate
+
+- **Inconclusive is a first-class verdict.** A rule passes only when the whole 95% CI clears it; a straddling CI is `inconclusive` (exit 2), never a silent pass.
+- **Relative rules use paired bootstrap when both runs have per-example evidence** (Probe's `graded.json`). Otherwise the two CIs are combined in quadrature, a conservative approximation that the report labels as such.
+- **Gate completes `run.json` from evidence and writes it back** (`--no-write-back` to opt out), matching the contract "run.json is written by Forge and completed by Gate". It is idempotent: the second run reads the completed results.
+- **The baseline is a reference, not a candidate.** If it appears in the run glob it is skipped.
+- **Exit codes summarise every gated candidate** (0 all pass / 1 any fail / 2 inconclusive only), as specified. `released` in `release.json` answers "is anything releasable?" separately.
+- **Release selection only considers passing candidates.** `select: knee` takes the knee of the frontier formed by passing candidates. The knee is Kneedle: maximise normalised quality minus normalised (log) cost over the frontier.
+- **The cost axis switches to log scale when costs span more than 20×**, for both the chart and the knee normalisation. Otherwise the cheap candidates collapse into one pixel column.
+- **The HTML report is a pure function of `release.json`.** `gate verify` can then check the signature *and* re-render the page byte-for-byte, which also catches edits to the visible page. HMAC-SHA256 is used when `MODELGATE_SIGNING_KEY` is set, a SHA-256 digest otherwise.
+- **The chart follows the dataviz method**: an emphasis encoding (accent for the released run, gray for the rest), status colours only for verdicts and always with an icon and a label, text in text tokens, dashed reference lines labelled with their value, 24 px focusable hit targets, a table-view twin, and separate light and dark token steps. The accent was checked with the palette validator.
+- **Lens caveats are reported per policy.** A metric's blind spot is a note if another metric in the same policy catches it. It becomes a warning only when *no* policy metric can see the regression.
+
 ## Demo data
 
 - **`examples/sample_data.py` does not import `modelgate`.** It writes plain JSON to the published contracts, so each module's demo exercises the real readers, and the generator cannot share a bug with the code it tests.

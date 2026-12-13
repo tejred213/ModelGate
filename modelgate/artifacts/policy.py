@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from .base import Artifact, ArtifactModel, StrictModel
+from .run import TaskResult
 
 # Run-level metrics read from run.json's cost/latency blocks rather than task results.
 SYSTEM_METRICS = {
@@ -32,10 +33,10 @@ class Rule(StrictModel):
     @model_validator(mode="after")
     def _check_shape(self) -> Rule:
         if self.relative_to is None:
-            if self.min is None and self.max is None:
-                raise ValueError(f"rule on {self.metric!r} needs `min` or `max`")
             if self.min_delta is not None or self.max_delta is not None:
                 raise ValueError(f"rule on {self.metric!r}: min_delta/max_delta need relative_to")
+            if self.min is None and self.max is None:
+                raise ValueError(f"rule on {self.metric!r} needs `min` or `max`")
         else:
             if self.min_delta is None and self.max_delta is None:
                 raise ValueError(f"relative rule on {self.metric!r} needs min_delta or max_delta")
@@ -78,12 +79,21 @@ class Verdict(ArtifactModel):
     ci_method: str | None = None
 
 
-class RunDecision(ArtifactModel):
+class RunSummary(ArtifactModel):
+    """What the report shows about a run (everything rendering needs, nothing it re-reads)."""
+
     run_id: str
+    run_ref: str
+    base_model: str | None = None
+    total_usd: float | None = None
+    p95_latency_ms: float | None = None
+    results: list[TaskResult] = Field(default_factory=list)
+    evidence: str | None = None  # where the results came from
+
+
+class RunDecision(RunSummary):
     status: Status
     verdicts: list[Verdict]
-    run_ref: str
-    evidence: str | None = None
 
 
 class ParetoPoint(ArtifactModel):
@@ -99,6 +109,12 @@ class ParetoPoint(ArtifactModel):
     status: str = ""
 
 
+class ReferenceLine(ArtifactModel):
+    axis: Literal["x", "y"]
+    value: float
+    label: str
+
+
 class ParetoSummary(ArtifactModel):
     x_metric: str
     y_metric: str
@@ -106,6 +122,9 @@ class ParetoSummary(ArtifactModel):
     points: list[ParetoPoint]
     knee: str | None = None
     frontier: list[str] = Field(default_factory=list)
+    x_scale: Literal["linear", "log"] = "linear"
+    y_higher_is_better: bool = True
+    references: list[ReferenceLine] = Field(default_factory=list)
 
 
 class Caveat(ArtifactModel):
@@ -137,6 +156,8 @@ class GateDecision(Artifact):
     released: str | None
     selection: str
     runs: list[RunDecision]
+    baseline: RunSummary | None = None
+    policy: dict = Field(default_factory=dict)
     pareto: ParetoSummary | None = None
     caveats: list[Caveat] = Field(default_factory=list)
     inputs: list[InputRef] = Field(default_factory=list)
