@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "modelgate"
+version = "0.1.0"
+description = "Model release gate: dataset hygiene, eval builder, metric lens, fine-tune runner and policy gate."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+# Runtime dependencies are pinned exactly; see DECISIONS.md for why each one exists.
+dependencies = [
+  "typer==0.20.0",     # CLI (single `modelgate` entry point)
+  "pydantic==2.10.4",  # artifact schemas that double as JSON Schema
+  "pyyaml==6.0.3",     # task specs, train configs, release policy
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.0.3", "ruff==0.17.7"]
+# Real LoRA backend for `forge train` (backend: peft). Never needed for tests or the demo.
+peft = ["torch>=2.2", "transformers>=4.44", "peft>=0.12", "datasets>=2.20"]
+
+[project.scripts]
+modelgate = "modelgate.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["modelgate*"]
+
+[tool.setuptools.package-data]
+modelgate = ["*/README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+  # typer 0.20 imports click helpers that click 8.2+ marks deprecated; harmless
+  "ignore::DeprecationWarning:typer",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008"]  # typer declares options as default-argument calls
+
+[tool.ruff.lint.per-file-ignores]
+"*/cli.py" = ["UP007", "UP045"]
+"modelgate/artifacts/__init__.py" = ["F401"]  # re-exports; __all__ is computed
