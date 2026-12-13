@@ -51,7 +51,7 @@ modelgate gate check runs/candidate-*/run.json --policy examples/policy.yaml \
 
 ```yaml
 version: 1
-baseline: runs/baseline/run.json      # resolved from the CWD, then next to the policy file
+baseline: runs/baseline/run.json      # resolved next to the policy file, then from the CWD
 rules:
   - { metric: accuracy, task: "*", min: 0.80 }                                   # absolute
   - { metric: pr_auc, task: sentiment, relative_to: baseline, min_delta: -0.02 }  # relative

@@ -40,10 +40,11 @@ class GateResult:
 
 
 def resolve_baseline(ref: str | None, policy_path: Path) -> Path | None:
-    """Policy paths resolve against the CWD first, then the policy file's directory."""
+    """Policy paths resolve next to the policy file first, then against the CWD - like every
+    other artifact ref, so an unrelated runs/ directory in the CWD can never shadow it."""
     if not ref:
         return None
-    for cand in (Path(ref), policy_path.parent / ref):
+    for cand in (policy_path.parent / ref, Path(ref)):
         if cand.exists():
             return cand
     return None
@@ -150,6 +151,7 @@ def _pareto(
 def _caveats(
     policy: Policy,
     runs: list[LoadedRun],
+    base: LoadedRun | None,
     verdicts: dict[str, list[Verdict]],
     pack: EvalPack | None,
     sens: SensitivityReport | None,
@@ -274,6 +276,15 @@ def _caveats(
                 "inconclusive verdicts than a paired test)",
             )
         )
+    if base is not None and not base.run.results:
+        out.append(
+            Caveat(
+                source="gate",
+                severity="warn",
+                message=f"baseline '{base.run_id}' ({base.path}) has no evaluation results, "
+                "so every relative rule fails; grade it first",
+            )
+        )
     for lr in runs:
         if not lr.run.results:
             out.append(
@@ -343,7 +354,7 @@ def gate_check(
     )
     if pack_file is not None:
         pack = EvalPack.model_validate(read_json(pack_file))
-    caveats = _caveats(policy, runs, verdicts, pack, sens)
+    caveats = _caveats(policy, runs, base, verdicts, pack, sens)
 
     if write_back:
         for lr in [*runs, *([base] if base else [])]:

@@ -1,5 +1,5 @@
 # Release policy for the sentiment model (used by examples/pipeline.sh).
-# Paths resolve against the current directory first, then this file's directory.
+# Paths resolve next to this file first, then against the current directory.
 version: 1
 baseline: runs/baseline/run.json
 rules:

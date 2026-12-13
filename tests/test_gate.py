@@ -432,3 +432,26 @@ def test_caveats_carry_forward_evalpack_lint(demo_data, root):
     assert ("probe lint", "warn") in sources and ("probe judge", "warn") in sources
     assert any("no train/eval contamination" in c.message for c in d.caveats)
     assert any(i.role == "evalpack" for i in d.inputs)
+
+
+def test_policy_baseline_resolves_next_to_policy_before_cwd(root):
+    """An unrelated runs/baseline in the CWD must not shadow the policy's own baseline."""
+    pending = write_run(root, "baseline", {})
+    data = load(pending)
+    data["results"] = []
+    pending.write_text(json.dumps(data))  # CWD copy: unevaluated
+    pol_dir = root / "policy_home"
+    write_run(pol_dir, "baseline", {"accuracy": (0.85, (0.83, 0.87))})
+    a = write_run(root / "cands", "a", {"accuracy": (0.9, (0.88, 0.92))})
+    pol = pol_dir / "policy.yaml"
+    pol.write_text(
+        "version: 1\nbaseline: runs/baseline/run.json\nrules:\n"
+        "  - { metric: accuracy, relative_to: baseline, min_delta: -0.02 }\n"
+    )
+    d = check(root, [a], pol)
+    assert d.baseline.run_ref.startswith("policy_home/")
+    assert d.runs[0].status == "pass"
+    # an unevaluated baseline fails relative rules and is called out
+    d = check(root, [a], pol, baseline_path=pending)
+    assert d.runs[0].status == "fail"
+    assert any("has no evaluation results" in c.message for c in d.caveats)

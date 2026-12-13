@@ -698,7 +698,7 @@ def build_gate_fixture(out: Path):
         write_json(d / "runs" / rid / "run.json", r)
     (d / "policy.yaml").write_text(
         "version: 1\n"
-        "baseline: runs/baseline/run.json   # resolved from the CWD, else next to this file\n"
+        "baseline: runs/baseline/run.json   # resolved next to this file, else from the CWD\n"
         "rules:\n"
         '  - { metric: accuracy, task: "*", min: 0.85 }\n'
         "  - { metric: pr_auc, task: sentiment, relative_to: baseline, min_delta: -0.02 }\n"

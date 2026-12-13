@@ -69,6 +69,7 @@ Each decision was made without asking, with a one-line reason. Newest at the bot
 - **Inconclusive is a first-class verdict.** A rule passes only when the whole 95% CI clears it; a straddling CI is `inconclusive` (exit 2), never a silent pass.
 - **Relative rules use paired bootstrap when both runs have per-example evidence** (Probe's `graded.json`). Otherwise the two CIs are combined in quadrature, a conservative approximation that the report labels as such.
 - **Gate completes `run.json` from evidence and writes it back** (`--no-write-back` to opt out), matching the contract "run.json is written by Forge and completed by Gate". It is idempotent: the second run reads the completed results.
+- **Policy paths resolve next to the policy file first, then the CWD**, the same rule as every artifact ref. Found while walking the READMEs in order: a `runs/` directory left in the CWD by the Forge demo silently shadowed the Gate fixture's baseline. Gate now also prints the resolved baseline path and warns when the baseline has no results.
 - **The baseline is a reference, not a candidate.** If it appears in the run glob it is skipped.
 - **Exit codes summarise every gated candidate** (0 all pass / 1 any fail / 2 inconclusive only), as specified. `released` in `release.json` answers "is anything releasable?" separately.
 - **Release selection only considers passing candidates.** `select: knee` takes the knee of the frontier formed by passing candidates. The knee is Kneedle: maximise normalised quality minus normalised (log) cost over the frontier.

@@ -49,8 +49,8 @@ def check_cmd(
         runs, policy, report, json_out, evalpack, sensitivity, baseline, bootstrap, seed, write_back
     )
     d = result.decision
-    base = d.baseline.run_id if d.baseline else "none"
-    typer.echo(f"Gate check - policy {policy}, baseline '{base}', {len(d.runs)} candidate(s)")
+    base = f"'{d.baseline.run_id}' ({d.baseline.run_ref})" if d.baseline else "none"
+    typer.echo(f"Gate check - policy {policy}, baseline {base}, {len(d.runs)} candidate(s)")
     for run in d.runs:
         typer.echo(f"\n{run.run_id}  {MARK[run.status]}  (evidence: {run.evidence or 'none'})")
         for v in run.verdicts:
