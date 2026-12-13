@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from . import __version__
+from .curator.cli import curate_cmd
 from .lens.cli import app as lens_app
 from .probe.cli import app as probe_app
 
@@ -18,6 +19,7 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+app.command("curate")(curate_cmd)
 app.add_typer(probe_app, name="probe")
 app.add_typer(lens_app, name="lens")
 

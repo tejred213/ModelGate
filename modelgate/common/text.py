@@ -103,3 +103,25 @@ def best_containment(
         best_i = min(hits, key=lambda i: (-hits[i], i))
         out.append((best_i, hits[best_i] / len(q)))
     return out
+
+
+def containment_matches(
+    queries: Sequence[frozenset], corpus: Sequence[frozenset], threshold: float
+) -> list[list[tuple[int, float]]]:
+    """For each query, *every* corpus item containing >= ``threshold`` of the query's grams.
+
+    Returns, per query, ``(corpus_index, containment)`` pairs sorted by index.
+    """
+    index: dict[object, list[int]] = defaultdict(list)
+    for i, grams in enumerate(corpus):
+        for g in grams:
+            index[g].append(i)
+    out: list[list[tuple[int, float]]] = []
+    for q in queries:
+        hits: Counter[int] = Counter()
+        for g in q:
+            for i in index.get(g, ()):
+                hits[i] += 1
+        size = len(q) or 1
+        out.append(sorted((i, c / size) for i, c in hits.items() if c / size >= threshold))
+    return out
