@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import socket
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,21 @@ FAST_BOOT = "200"  # bootstrap resamples in tests: enough for stable CIs, keeps 
 FIXED_EPOCH = "1767225600"  # 2026-01-01T00:00:00Z
 # Pin created_at for the whole session (module/session fixtures run before function ones).
 os.environ["SOURCE_DATE_EPOCH"] = FIXED_EPOCH
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_network():
+    """The whole suite must run offline: any attempt to open a network connection fails."""
+    real_connect = socket.socket.connect
+
+    def guarded(self, address):
+        if self.family in (socket.AF_INET, socket.AF_INET6):
+            raise RuntimeError(f"tests must not use the network (tried {address!r})")
+        return real_connect(self, address)
+
+    socket.socket.connect = guarded
+    yield
+    socket.socket.connect = real_connect
 
 
 @pytest.fixture(autouse=True)
