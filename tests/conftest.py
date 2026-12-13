@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 EXAMPLES = ROOT / "examples"
 FAST_BOOT = "200"  # bootstrap resamples in tests: enough for stable CIs, keeps the suite fast
 FIXED_EPOCH = "1767225600"  # 2026-01-01T00:00:00Z
+# Pin created_at for the whole session (module/session fixtures run before function ones).
+os.environ["SOURCE_DATE_EPOCH"] = FIXED_EPOCH
 
 
 @pytest.fixture(autouse=True)

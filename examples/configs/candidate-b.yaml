@@ -1,0 +1,9 @@
+# 7x larger base model: best quality, much higher cost and latency.
+base_model: base-llm-7b
+backend: mock
+lora: { rank: 64, alpha: 128, dropout: 0.05 }
+lr: 1.0e-4
+epochs: 3
+batch_size: 16
+seed: 7
+notes: 7B base, rank 64

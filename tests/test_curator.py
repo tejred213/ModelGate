@@ -58,7 +58,9 @@ def test_cli_expect_flag_and_byte_identical_rerun(demo_data, tmp_path):
     res = cli(*args)
     assert "all expected counts match" in res.output
     m = DatasetManifest.model_validate(load(out))
-    assert m.splits["test"] == 200 and m.splits["train"] + m.splits["val"] == 1100
+    truth = load(demo_data / "raw/ground_truth.json")
+    assert m.splits["test"] == truth["test_records"]
+    assert m.splits["train"] + m.splits["val"] == 1100  # pool after removing injected copies
     first = (out.read_bytes(), (tmp_path / "records.jsonl").read_bytes())
     cli(*args)
     assert (out.read_bytes(), (tmp_path / "records.jsonl").read_bytes()) == first

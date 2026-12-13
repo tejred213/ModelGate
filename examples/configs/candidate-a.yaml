@@ -1,0 +1,9 @@
+# Same base model, bigger adapter, one more epoch.
+base_model: small-llm-1b
+backend: mock
+lora: { rank: 16, alpha: 32, dropout: 0.05 }
+lr: 2.0e-4
+epochs: 3
+batch_size: 16
+seed: 7
+notes: rank 16, 3 epochs

@@ -1,0 +1,9 @@
+# Candidate A with a 10x learning rate "to converge faster".
+base_model: small-llm-1b
+backend: mock
+lora: { rank: 16, alpha: 32, dropout: 0.05 }
+lr: 2.0e-3
+epochs: 3
+batch_size: 16
+seed: 7
+notes: rank 16, 3 epochs, lr 10x

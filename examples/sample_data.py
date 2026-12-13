@@ -476,7 +476,7 @@ def build_raw_fixture(gen: TextGen, out: Path):
     """Curator input with injected problems; ground truth written alongside."""
     rng = gen.rng
     pool = make_records(gen, 1100, "rv")
-    test = make_records(gen, 200, "bench")
+    test = make_records(gen, 300, "bench")
     used: set[int] = set()
 
     def take(k):
