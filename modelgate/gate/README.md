@@ -27,6 +27,7 @@ modelgate gate check examples/data/gate/runs/candidate-*/run.json \
 echo $?    # 0 all pass, 1 any fail, 2 inconclusive only
 
 modelgate gate verify release.html
+modelgate gate render release.json   # rebuild release.html from the signed decision
 ```
 
 In the full pipeline, each run directory also holds Probe's `graded.json`. Gate fills the run's
@@ -98,28 +99,33 @@ point-estimate gate would have passed it silently.
 ## The report
 
 `release.html` is one self-contained file: inline CSS, inline SVG and a few lines of inline
-JS (tooltips and a theme toggle). It fetches nothing. It contains:
+JS (tooltips and a theme toggle). It fetches nothing. It is written for two readers: whoever
+ran the gate, and whoever acts on the decision without reading statistics. Top to bottom:
 
-- a summary banner (**Release candidate-a** / **No release**) with pass, fail and
-  inconclusive counts and the exit code;
-- a candidates table: verdict, primary metric with its CI, cost, p95 latency and rule
-  tallies;
-- the **Pareto chart**, cost (log scale when costs span more than 20×) against the quality
-  metric with CI bars. The released candidate is in the accent colour, dominated runs are
-  hollow, the baseline is a diamond, and the policy threshold is drawn as a dashed line
-  labelled with its value. Every point has a 24 px hover/focus target, and a table view
-  sits behind a disclosure;
-- per-run rule tables: observed value [95% CI], threshold, verdict (icon + label, never
-  colour alone), reason, and CI method;
-- caveats carried forward: Probe lint flags, judge calibration, contamination, Lens
-  metric-blindness findings, and Gate's own checks (saturation across candidates, CI
-  method, pending runs);
-- provenance: SHA-256 of every input (policy, runs, graded evidence, evalpack, sensitivity)
-  and the signature.
+- **The decision** as a sentence: *Release candidate-a*, or *No release* with which
+  candidates were too close to call and which failed. Below it: the baseline, the test-set
+  size and when the report was generated.
+- **How each candidate did**: one row per candidate (released first), one column per check
+  with its limit in words ("at most 1 point lower"). Each cell is an icon plus the number
+  that decided it. Under each row, a sentence explains what held the candidate back, e.g.
+  "Accuracy is 0.8 points below the baseline; the allowed drop is 1 point, and the 95% range
+  (2.4 points below to 0.7 points above) crosses that limit." The baseline closes the table
+  with its own values.
+- **Quality and speed (or cost)**: the Pareto chart with CI bars. The released candidate is
+  in the accent colour, each label carries its result icon, outdone runs are hollow, the
+  baseline is a diamond, and policy limits are dashed lines. The legend lists only what the
+  chart shows, a limit far outside the data is named in the caption instead of squashing
+  the axis, and a table view sits behind a disclosure.
+- **Before you rely on this**: warnings in plain words; the remaining notes (Probe lint, judge
+  calibration, contamination, Lens findings, Gate's own checks) are one click away.
+- Collapsed at the end: **Exact numbers for every check** (measured value and difference from
+  the baseline with 95% ranges, and the CI method), and the **Policy and audit record**
+  (rules, release choice, exit code, SHA-256 of every input, the signature).
 
-Colours come from the dataviz reference palette with separate light and dark steps. The
-accent passes the palette validator in both modes, and status colours are reserved for
-verdicts.
+Status is always an icon and a word, never colour alone. Colours come from the dataviz
+reference palette with separate light and dark steps; status colours are reserved for
+verdicts. On narrow screens each candidate row stacks into a list of checks, and printing
+expands every collapsed section.
 
 ## How it works
 
@@ -149,6 +155,12 @@ candidates only. A failing model is never released, however good it looks on the
 digest (integrity only). The HTML is a pure function of the decision, so `gate verify
 release.html` checks the signature *and* re-renders the page byte-for-byte. Edits to either
 the embedded decision or the visible page are caught.
+
+Each page is stamped with its report format. A page from an older ModelGate fails `verify`
+with a note saying so (its layout cannot be re-checked by newer code), and
+`modelgate gate render release.html` (or `release.json`) re-renders it from the signed
+decision. The decision and signature are copied unchanged, so a genuine report verifies
+again and an edited one still fails.
 
 ## Limitations
 

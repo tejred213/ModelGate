@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 from pathlib import Path
@@ -23,6 +24,7 @@ KEY_ENV = "MODELGATE_SIGNING_KEY"
 _EMBED = re.compile(
     r'<script type="application/json" id="modelgate-decision">(.*?)</script>', re.DOTALL
 )
+_FORMAT = re.compile(r'<meta name="modelgate-report-format" content="(\d+)">')
 
 
 def payload(decision: GateDecision) -> bytes:
@@ -52,17 +54,27 @@ def extract(html_text: str) -> str:
     return match.group(1).replace("<\\/", "</")
 
 
+def report_format(html_text: str) -> int:
+    """The report format a page was rendered in (pages from before the stamp are format 1)."""
+    match = _FORMAT.search(html_text)
+    return int(match.group(1)) if match else 1
+
+
+def load_decision(path: str | Path) -> tuple[GateDecision, str | None]:
+    """The decision in a release.json, or the one embedded in a release.html (plus its text)."""
+    path = Path(path)
+    if path.suffix.lower() in {".html", ".htm"}:
+        text = path.read_text(encoding="utf-8")
+        return GateDecision.model_validate(json.loads(extract(text))), text
+    return GateDecision.model_validate(read_json(path)), None
+
+
 def verify(path: str | Path, key: str | None = None) -> tuple[bool, list[str]]:
     """Check a release.json or release.html. Returns (ok, human-readable findings)."""
-    from .report import render_html  # local import: report imports nothing from here
+    from .report import REPORT_FORMAT, render_html  # local: report imports this module
 
     path = Path(path)
-    text = path.read_text(encoding="utf-8")
-    is_html = path.suffix.lower() in {".html", ".htm"}
-    import json
-
-    raw = json.loads(extract(text)) if is_html else read_json(path)
-    decision = GateDecision.model_validate(raw)
+    decision, html = load_decision(path)
     sig = decision.signature
     notes: list[str] = []
     if sig is None:
@@ -88,8 +100,16 @@ def verify(path: str | Path, key: str | None = None) -> tuple[bool, list[str]]:
         else:
             ok = False
             notes.append("SHA-256 digest INVALID: the decision was modified")
-    if is_html:
-        if render_html(decision) == text:
+    if html is not None:
+        found = report_format(html)
+        if found != REPORT_FORMAT:
+            ok = False
+            notes.append(
+                f"this page uses report format {found}, from a different ModelGate version "
+                f"(this one writes format {REPORT_FORMAT}), so its body cannot be re-checked; "
+                f"re-render it from the signed decision with `modelgate gate render {path.name}`"
+            )
+        elif render_html(decision) == html:
             notes.append("report body matches the signed decision byte-for-byte")
         else:
             ok = False

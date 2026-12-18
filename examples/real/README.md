@@ -140,6 +140,13 @@ modelgate gate verify release.html
 
 ## 5. Read the report
 
+The report reads top to bottom: the decision in a sentence, then one row per candidate with
+every check as an icon and a number and a sentence on what held it back, then the
+quality-versus-speed chart and anything to check before relying on the result. The exact
+statistics and the audit record (input hashes, signature) are collapsed at the end. A report
+made by an older ModelGate can be rebuilt in the current layout with
+`modelgate gate render release.html`.
+
 - **Verdicts.** Each candidate is compared with the baseline using paired bootstrap deltas on
   the same test examples. A CI that straddles a threshold is *inconclusive*, never a pass.
 - **Pareto chart.** `examples/real/policy.yaml` plots PR-AUC against **p95 latency**, because

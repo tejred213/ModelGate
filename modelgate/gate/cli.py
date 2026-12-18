@@ -8,7 +8,8 @@ import typer
 from ..common.stats import DEFAULT_BOOTSTRAP
 from ..common.table import fmt_ci
 from .check import gate_check
-from .signing import verify
+from .report import REPORT_FORMAT, render_html
+from .signing import load_decision, verify
 
 app = typer.Typer(
     help="Gate: release policy engine. Pass/fail per metric with reasons, a cost/quality "
@@ -101,3 +102,28 @@ def verify_cmd(
         typer.echo(("ok: " if ok else "") + note)
     typer.echo("VERIFIED" if ok else "VERIFICATION FAILED")
     raise typer.Exit(0 if ok else 1)
+
+
+@app.command("render")
+def render_cmd(
+    path: Annotated[Path, typer.Argument(help="release.json, or a release.html to re-render")],
+    out: Annotated[
+        Optional[Path],
+        typer.Option(
+            "--out",
+            help="HTML to write (default: release.html next to a .json; an .html is replaced).",
+        ),
+    ] = None,
+) -> None:
+    """Re-render the HTML report from its signed decision, e.g. after upgrading ModelGate.
+
+    The decision and its signature are copied unchanged, so a genuine decision still verifies
+    and an edited one still fails.
+    """
+    decision, _ = load_decision(path)
+    is_html = path.suffix.lower() in {".html", ".htm"}
+    target = out or (path if is_html else path.with_suffix(".html"))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(render_html(decision), encoding="utf-8")
+    typer.echo(f"wrote {target} (report format {REPORT_FORMAT})")
+    typer.echo(f"check it with: modelgate gate verify {target}")

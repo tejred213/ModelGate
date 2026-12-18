@@ -8,7 +8,7 @@ CPU. The full demo, from raw data to a signed release report, takes about 6 seco
 
 ```bash
 pip install -e ".[dev]"
-pytest                          # 113 tests, ~10 s, no network, no GPU
+pytest                          # 123 tests, ~10 s, no network, no GPU
 bash examples/pipeline.sh       # end-to-end demo -> demo/release.html
 ```
 
@@ -163,7 +163,7 @@ RAW=data/raw RATIOS=0.9,0.1,0 bash examples/real/pipeline.sh     # -> real-demo/
   MT19937 or SHA-256 of `(seed, name, id)`, never from Python's hash randomisation.
   `tests/test_pipeline.py` runs the pipeline in two processes with different
   `PYTHONHASHSEED` values and compares bytes.
-- 113 tests cover every acceptance criterion:
+- 123 tests cover every acceptance criterion:
   - Curator counts equal injected ground truth.
   - Probe lint flags a saturated set and a 10%-noise set, and calibration catches a
     position-biased judge.

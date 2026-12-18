@@ -5,14 +5,17 @@ from __future__ import annotations
 import json
 import random
 import re
+from html import escape
 from pathlib import Path
 
 import pytest
 from conftest import cli, load
 
-from modelgate.artifacts import GateDecision, GradedReport, Run
+from modelgate.artifacts import GateDecision, GradedReport, PerturbationInfo, Run, Verdict
 from modelgate.common import metrics as M
 from modelgate.gate import Point, dominated, frontier, gate_check, knee, select_release, verify
+from modelgate.gate.check import _plain_failures
+from modelgate.gate.report import Limits, explain, limits_of, requirement
 
 # --------------------------------------------------------------------------- helpers
 
@@ -360,7 +363,12 @@ def test_report_is_self_contained_and_verifiable(demo_data, root):
     assert not re.search(r"(src|href)\s*=\s*[\"']?(https?:)?//", html)  # nothing fetched
     assert "http://" not in html.replace("http://www.w3.org", "")
     assert 'id="modelgate-decision"' in html
-    for needle in ("Rule verdicts", "Caveats carried forward", "Table view", "sha256"):
+    for needle in (
+        "How each candidate did",
+        "Show the chart as a table",
+        "Exact numbers for every check",
+        "Policy and audit record",
+    ):
         assert needle in html
     ok, notes = verify(root / "release.html")
     assert ok, notes
@@ -402,6 +410,99 @@ def test_report_is_deterministic(demo_data, root):
     gate_check(runs, demo_data / "gate/policy.yaml", root / "one.html", write_back=False)
     gate_check(runs, demo_data / "gate/policy.yaml", root / "two.html", write_back=False)
     assert (root / "one.html").read_text() == (root / "two.html").read_text()
+
+
+def test_report_leads_with_the_decision_and_explains_blocking_checks(demo_data, root):
+    runs = sorted((demo_data / "gate/runs").glob("candidate-*/run.json"))
+    d = check(root, runs, demo_data / "gate/policy.yaml", write_back=False)
+    html = (root / "release.html").read_text()
+    assert html.index("Release candidate-a") < html.index("How each candidate did")
+    for run in d.runs:  # each blocked candidate's failures (else its unclear checks), in words
+        fails = [v for v in run.verdicts if v.status == "fail"]
+        for v in (fails or [v for v in run.verdicts if v.status == "inconclusive"])[:2]:
+            assert escape(explain(v), quote=True) in html
+    assert "Too close to call on" in html  # candidate-d is inconclusive
+    # the statistics and the audit record stay on the page, collapsed
+    assert '<details class="more" id="exact">' in html
+    assert '<details class="more" id="audit">' in html and d.signature.value in html
+
+
+@pytest.mark.parametrize(
+    ("threshold", "delta", "expected", "words"),
+    [
+        ("≥ 0.85", None, Limits(False, 0.85, None), "at least 85%"),
+        ("≥ 0.1 and ≤ 0.9", None, Limits(False, 0.1, 0.9), "between 10% and 90%"),
+        (
+            "Δ ≥ -0.01 vs baseline (0.938)",
+            -0.02,
+            Limits(True, -0.01, None),
+            "at most 1 point lower",
+        ),
+        ("Δ ≥ 0.02 vs baseline (0.5)", 0.01, Limits(True, 0.02, None), "at least 2 points higher"),
+        ("Δ ≥ -0.01 and Δ ≤ 0.03 vs baseline (0.9)", 0.0, Limits(True, -0.01, 0.03), None),
+        ("accuracy Δ ≥ -0.01 vs baseline on task *", None, Limits(True, -0.01, None), None),
+    ],
+)
+def test_report_reads_every_threshold_shape(threshold, delta, expected, words):
+    """The report reads rules back from rules.py's threshold text; pin every shape it emits."""
+    v = Verdict(
+        rule_id="R1", metric="accuracy", task="t", observed=0.9, threshold=threshold,
+        status="pass", reason="", delta=delta,
+    )  # fmt: skip
+    assert limits_of(v) == expected
+    if words:
+        assert requirement("accuracy", expected) == words
+
+
+def test_report_words_system_and_decimal_metrics():
+    lat = Verdict(
+        rule_id="R5", metric="p95_latency_ms", task=None, observed=619.0, threshold="≤ 500",
+        status="fail", reason="",
+    )  # fmt: skip
+    assert explain(lat) == "p95 latency is 619 ms; the maximum is 500 ms."
+    auc = Verdict(
+        rule_id="R3", metric="pr_auc", task="t", observed=0.946, ci95=[0.926, 0.961],
+        threshold="Δ ≥ -0.02 vs baseline (0.976)", status="inconclusive", reason="",
+        baseline_value=0.976, delta=-0.03, delta_ci95=[-0.048, -0.016],
+    )  # fmt: skip
+    assert explain(auc) == (
+        "PR-AUC is 0.030 below the baseline; the allowed drop is 0.02, and the 95% range "
+        "(0.048 below to 0.016 below) crosses that limit."
+    )
+
+
+def test_old_report_format_is_flagged_and_render_restores_it(demo_data, root):
+    runs = sorted((demo_data / "gate/runs").glob("candidate-*/run.json"))
+    gate_check(runs, demo_data / "gate/policy.yaml", root / "release.html", write_back=False)
+    page = (root / "release.html").read_text()
+    old = re.sub(r'<meta name="modelgate-report-format"[^>]*>\n', "", page)
+    (root / "old.html").write_text(old)  # a format-1 page: same decision, older layout
+    ok, notes = verify(root / "old.html")
+    assert not ok and any("report format 1" in n and "gate render" in n for n in notes)
+    res = cli("gate", "render", root / "old.html")
+    assert "report format" in res.output
+    assert (root / "old.html").read_text() == page
+    assert verify(root / "old.html")[0]
+    cli("gate", "render", root / "release.json", "--out", root / "from-json.html")
+    assert (root / "from-json.html").read_text() == page
+
+
+def test_lens_caveats_merge_similar_failures():
+    def pert(name, kind, **params):
+        return PerturbationInfo(name=name, kind=kind, description="", params=params)
+
+    perts = [
+        pert("abstain_1", "abstention", rate=0.01),
+        pert("abstain_5", "abstention", rate=0.05),
+        pert("temperature_0.5", "calibration_shift", temperature=0.5),
+        pert("temperature_2", "calibration_shift", temperature=2.0),
+        pert("minority_shift", "subgroup_shift", compress=0.5, flip=0.1),
+    ]
+    assert _plain_failures(perts) == (
+        "refuses to answer up to 5% of inputs, becomes over- or underconfident or gets worse "
+        "only on its smallest group of examples"
+    )
+    assert _plain_failures(perts[2:3]) == "becomes overconfident"
 
 
 def test_caveats_carry_forward_evalpack_lint(demo_data, root):

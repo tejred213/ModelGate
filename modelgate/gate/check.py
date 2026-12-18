@@ -24,12 +24,54 @@ from ..common.metrics import higher_is_better
 from ..common.stats import DEFAULT_BOOTSTRAP
 from .evidence import LoadedRun, load_run
 from .pareto import Point, dominated, frontier, knee, select_release, use_log_x
-from .report import render_html
+from .report import metric_name, render_html
 from .rules import describe, evaluate_run, system_value, worst
 from .signing import sign
 
 EXIT_CODES = {"pass": 0, "fail": 1, "inconclusive": 2}
 SATURATION = 0.95
+
+
+def _join(items: list[str], word: str = "and") -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + f" {word} " + items[-1]
+
+
+_RATE_WORDS = {
+    "abstention": "refuses to answer {} of inputs",
+    "label_swap": "mixes up its two most-confused labels on {} of inputs",
+    "random_noise": "gives a random wrong answer on {} of inputs",
+}
+
+
+def _plain_failures(perts: list) -> str:
+    """Lens perturbations as what they would do to a model, merged by kind:
+    'refuses to answer up to 5% of inputs or becomes overconfident'."""
+    clauses: list[str] = []
+    rates: dict[str, list[float]] = {}
+    temps: list[float] = []
+    for p in perts:
+        rate, temp = p.params.get("rate"), p.params.get("temperature")
+        if p.kind in _RATE_WORDS and isinstance(rate, int | float):
+            rates.setdefault(p.kind, []).append(rate)
+        elif p.kind == "calibration_shift" and isinstance(temp, int | float):
+            temps.append(temp)
+        elif p.kind == "subgroup_shift":
+            clauses.append("gets worse only on its smallest group of examples")
+        else:
+            clauses.append(f"is affected by '{p.name}'")
+    merged = [
+        words.format(("up to " if len(rates[kind]) > 1 else "") + f"{max(rates[kind]):.0%}")
+        for kind, words in _RATE_WORDS.items()
+        if kind in rates
+    ]
+    if temps:
+        over, under = min(temps) < 1, max(temps) > 1
+        merged.append(
+            "becomes over- or underconfident"
+            if over and under
+            else f"becomes {'over' if over else 'under'}confident"
+        )
+    return _join(merged + list(dict.fromkeys(clauses)), "or")
 
 
 @dataclass
@@ -162,8 +204,8 @@ def _caveats(
             Caveat(
                 source="gate",
                 severity="info",
-                message="no evalpack found: eval-suite caveats (lint, judge "
-                "calibration, contamination) are unavailable",
+                message="no evalpack was found, so the checks on the test set itself (size, "
+                "label noise, judge calibration, contamination) are missing",
             )
         )
     else:
@@ -203,17 +245,31 @@ def _caveats(
                 Caveat(
                     source="probe contamination",
                     severity="info",
-                    message=f"no train/eval contamination: 0 of {ct.n_eval} eval "
-                    f"examples overlap training records ({ct.ngram_n}-gram "
-                    f"containment >= {ct.threshold:.0%})",
+                    message=f"none of the {ct.n_eval} test examples overlap the training "
+                    f"data (no train/eval contamination: no test example shares "
+                    f"{ct.threshold:.0%} or more of its {ct.ngram_n}-word phrases with a "
+                    "training record)",
                 )
             )
     rule_metrics = list(dict.fromkeys(r.metric for r in policy.rules if not r.is_system))
     if sens is not None:
         cells = {(c.perturbation, c.metric): c for c in sens.matrix}
         gated = [m for m in rule_metrics if any(c.metric == m for c in sens.matrix)]
-        if sens.conclusion:
-            out.append(Caveat(source="lens", severity="info", message=sens.conclusion[0]))
+        by_name = {p.name: p for p in sens.perturbations}
+        summary = [s for s in sens.metric_summary if s.metric in gated]
+        if summary:
+            counts = ", ".join(
+                f"{metric_name(s.metric, start=False)} {s.detected} of {s.total}"
+                for s in sorted(summary, key=lambda s: (-s.detected, -s.mean_snr, s.metric))
+            )
+            out.append(
+                Caveat(
+                    source="lens",
+                    severity="info",
+                    message=f"Lens simulated {len(sens.perturbations)} kinds of model failure "
+                    f"on the test set; this is how many each check would notice: {counts}",
+                )
+            )
         for m in gated:
             blind = [p.name for p in sens.perturbations if not cells[(p.name, m)].detectable]
             covered = [p for p in blind if any(cells[(p, o)].detectable for o in gated if o != m)]
@@ -221,12 +277,14 @@ def _caveats(
                 catchers = sorted(
                     {o for p in covered for o in gated if o != m and cells[(p, o)].detectable}
                 )
+                names = [metric_name(o, start=False) for o in catchers]
                 out.append(
                     Caveat(
                         source="lens",
                         severity="info",
-                        message=f"{m} alone is blind to {', '.join(covered)}; this policy also "
-                        f"gates on {', '.join(catchers)}, which detect them",
+                        message=f"{metric_name(m)} alone would miss a model that "
+                        f"{_plain_failures([by_name[p] for p in covered])}; the {_join(names)} "
+                        f"check{'s' if len(names) > 1 else ''} would catch it",
                     )
                 )
         unseen = [
@@ -239,9 +297,9 @@ def _caveats(
                 Caveat(
                     source="lens",
                     severity="warn",
-                    message=f"no metric in this policy detects {', '.join(unseen)} "
-                    f"(every |Δ| < {sens.detect_threshold:g}x its CI half-width at "
-                    f"n={sens.n}); add a rule that measures it or a larger eval set",
+                    message=f"with {sens.n} test examples, none of this policy's checks would "
+                    f"notice a model that {_plain_failures([by_name[p] for p in unseen])}. Add a "
+                    "check that would catch this, or use a larger test set",
                 )
             )
     # gate-level checks across the gated candidates
@@ -260,9 +318,9 @@ def _caveats(
                     Caveat(
                         source="gate",
                         severity="warn",
-                        message=f"{r.metric} on '{task_id}' is saturated: every "
-                        f"candidate scores >= {SATURATION:.0%}, so this rule "
-                        "cannot separate them",
+                        message=f"every candidate scores at least {SATURATION:.0%} "
+                        f"{metric_name(r.metric, start=False)} on {task_id} (saturated), "
+                        "so this check cannot tell them apart",
                     )
                 )
     all_verdicts = [v for vs in verdicts.values() for v in vs]
@@ -271,9 +329,9 @@ def _caveats(
             Caveat(
                 source="gate",
                 severity="info",
-                message="some relative rules had no per-example evidence and used "
-                "independent CIs combined in quadrature (conservative; more "
-                "inconclusive verdicts than a paired test)",
+                message="some comparisons with the baseline had no per-example results, so "
+                "they combined independent CIs instead of a paired test: a cautious method "
+                "that gives more inconclusive results",
             )
         )
     if base is not None and not base.run.results:
@@ -281,8 +339,8 @@ def _caveats(
             Caveat(
                 source="gate",
                 severity="warn",
-                message=f"baseline '{base.run_id}' ({base.path}) has no evaluation results, "
-                "so every relative rule fails; grade it first",
+                message=f"the baseline {base.run_id} ({base.path}) has no evaluation results, "
+                "so every comparison with it fails; grade it first with `modelgate probe grade`",
             )
         )
     for lr in runs:
@@ -291,8 +349,8 @@ def _caveats(
                 Caveat(
                     source="gate",
                     severity="warn",
-                    message=f"run '{lr.run_id}' has no evaluation results: every "
-                    "quality rule fails until it is graded",
+                    message=f"{lr.run_id} has no evaluation results, so every quality check "
+                    "fails until it is graded",
                 )
             )
     return out
