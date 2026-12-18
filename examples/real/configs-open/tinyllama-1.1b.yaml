@@ -1,0 +1,12 @@
+# Candidate: a 3x larger open Llama-architecture model. Is it worth its latency?
+# TinyLlama's final 3T-token base checkpoint: the repo with safetensors weights
+# (TinyLlama_v1.1 ships only a 4.4 GB pickle .bin).
+base_model: TinyLlama/TinyLlama-1.1B-intermediate-step-1431k-3T
+backend: peft
+lora: { rank: 16, alpha: 32, dropout: 0.05, target_modules: [q_proj, k_proj, v_proj, o_proj] }
+lr: 2.0e-4
+epochs: 2
+batch_size: 8
+max_seq_len: 128
+seed: 7
+notes: 1.1B open model, rank 16 on all attention projections, 2 epochs

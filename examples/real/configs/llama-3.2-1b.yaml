@@ -1,0 +1,10 @@
+# Candidate: more adapter capacity (all attention projections, rank 16) and 2 epochs.
+base_model: meta-llama/Llama-3.2-1B
+backend: peft
+lora: { rank: 16, alpha: 32, dropout: 0.05, target_modules: [q_proj, k_proj, v_proj, o_proj] }
+lr: 2.0e-4
+epochs: 2
+batch_size: 8
+max_seq_len: 128
+seed: 7
+notes: rank 16 on all attention projections, 2 epochs

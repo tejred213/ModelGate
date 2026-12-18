@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+import subprocess
 import sys
 
 import pytest
@@ -74,7 +75,7 @@ def test_three_candidates_differ_in_expected_ways(trained, demo_data):
     assert abs(c.latency.p95_ms - a.latency.p95_ms) < 10
     assert q["candidate-a"]["pr_auc"] - q["candidate-c"]["pr_auc"] > 0.1
     assert c.training.final_loss > a.training.final_loss
-    assert c.simulation["profile"]["instability"] > 0 == a.simulation["profile"]["instability"]
+    assert c.backend_info["profile"]["instability"] > 0 == a.backend_info["profile"]["instability"]
     # A improves on the baseline adapter (rank 4, 1 epoch)
     assert q["candidate-a"]["pr_auc"] > q["baseline"]["pr_auc"]
     assert runs["baseline"].training.steps < a.training.steps
@@ -110,7 +111,7 @@ def test_seed_changes_noise_but_not_profile(demo_data, tmp_path):
     p1 = (tmp_path / "s1/predictions.jsonl").read_text()
     p2 = (tmp_path / "s2/predictions.jsonl").read_text().replace('"s2"', '"s1"')
     assert p1 != p2
-    assert r1.simulation["profile"] == r2.simulation["profile"]
+    assert r1.backend_info["profile"] == r2.backend_info["profile"]
     q1, q2 = _quality(demo_data, tmp_path / "s1"), _quality(demo_data, tmp_path / "s2")
     assert abs(q1["accuracy"] - q2["accuracy"]) < 0.05
 
@@ -129,15 +130,24 @@ def test_unknown_base_model_for_mock(demo_data, tmp_path):
         )
 
 
-def test_mock_backend_never_imports_the_training_stack(trained):
-    assert not {"torch", "transformers", "peft"} & set(sys.modules)
+def test_mock_backend_never_imports_the_training_stack(demo_data, tmp_path):
+    """Checked in a fresh interpreter: other tests may legitimately import torch."""
+    script = (
+        "import sys\n"
+        "from modelgate.forge import train_run\n"
+        f"train_run({str(demo_data / 'dataset/dataset.json')!r}, "
+        f"{str(EXAMPLES / 'configs/candidate-a.yaml')!r}, 'a', {str(tmp_path)!r})\n"
+        "print(sorted({'torch', 'transformers', 'peft', 'accelerate'} & set(sys.modules)))\n"
+    )
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "[]"
 
 
 def test_peft_backend_reports_missing_dependencies(monkeypatch):
     real_import = builtins.__import__
 
     def fake_import(name, *args, **kwargs):
-        if name.split(".")[0] in {"torch", "transformers", "peft", "datasets"}:
+        if name.split(".")[0] in {"torch", "transformers", "peft", "accelerate"}:
             raise ImportError(f"No module named {name!r}", name=name)
         return real_import(name, *args, **kwargs)
 

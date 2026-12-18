@@ -16,6 +16,11 @@ app = typer.Typer(
 )
 
 
+def _duration(hours: float) -> str:
+    seconds = hours * 3600
+    return f"{seconds:.0f} s" if seconds < 120 else f"{seconds / 60:.1f} min"
+
+
 @app.command("train")
 def train_cmd(
     dataset: Annotated[Path, typer.Argument(help="dataset.json (Curator manifest).")],
@@ -34,7 +39,7 @@ def train_cmd(
     run = train_run(dataset, cfg, run_id, out, backend, evalpack)
     t = run.training
     run_dir = out / run_id
-    sim = getattr(run, "simulation", {}) or {}
+    info = getattr(run, "backend_info", {}) or {}
     typer.echo(
         f"Forge train - run '{run_id}' ({run.model.backend} backend, config {t.config_hash})"
     )
@@ -44,11 +49,16 @@ def train_cmd(
         f"batch {cfg.batch_size} | seed {cfg.seed}"
     )
     typer.echo(f"steps {t.steps} | final train loss {t.final_loss}")
-    if "profile" in sim:
-        p = sim["profile"]
+    if "profile" in info:
+        p = info["profile"]
         typer.echo(
             f"simulated profile: separation {p['separation']} (minority {p['minority_separation']}"
             f"), sharpness {p['sharpness']}, instability {p['instability']}"
+        )
+    if "device" in info:
+        typer.echo(
+            f"device {info['device']} | trainable params {info['trainable_params']:,} of "
+            f"{info['total_params']:,} | wall clock {_duration(info['wall_clock_hours'])}"
         )
     typer.echo(
         f"predictions on '{t.predict_split}' | latency mean {run.latency.mean_ms} ms, "

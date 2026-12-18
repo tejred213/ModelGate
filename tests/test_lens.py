@@ -285,3 +285,28 @@ def test_predictions_for_other_tasks_are_ignored(tmp_path):
     )
     preds = load_predictions(path, "t1")
     assert preds["a"].prediction == "x" and preds["b"].prediction == "z"
+
+
+def test_headline_ignores_metrics_that_improve():
+    """On a degenerate model (never predicts the minority class), compressing minority scores
+    toward chance can *raise* PR-AUC; that must not be reported as catching a regression."""
+    from modelgate.artifacts import SensitivityCell
+    from modelgate.lens.analyze import _worse
+
+    assert _worse("pr_auc", -0.1) and not _worse("pr_auc", +0.5)
+    assert _worse("ece", +0.05) and not _worse("ece", -0.05)
+    golds, preds = [], {}
+    for i in range(300):
+        lab = "neg" if i % 4 == 0 else "pos"
+        golds.append((f"d{i}", lab, None))
+        preds[f"d{i}"] = {"prediction": "pos", "scores": {"neg": 0.3, "pos": 0.7}}
+    task = TaskSpec(id="t", labels=["neg", "pos"], positive_label="neg")
+    report = analyze(task, golds, [("deg", "p", preds)], "e", n_boot=100)
+    cell = {(c.perturbation, c.metric): c for c in report.matrix}
+    shift = cell[("minority_shift", "pr_auc")]
+    assert isinstance(shift, SensitivityCell) and shift.delta > 0  # PR-AUC improved here
+    headline = [line for line in report.conclusion if line.startswith("Under minority_shift")]
+    assert not any("pr_auc moved" in line for line in headline)  # improvement is not a catch
+    ece = cell[("minority_shift", "ece")]
+    if headline:  # ECE genuinely got worse on this model, so citing it is correct
+        assert ece.delta > 0 and "ece moved" in headline[0]

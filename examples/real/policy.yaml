@@ -1,0 +1,14 @@
+# Release policy for real fine-tunes (used by examples/real/pipeline.sh). Tune thresholds to
+# your task: these assume a binary classification task where the rare class matters.
+version: 1
+baseline: runs/llama-3.2-1b-quick/run.json   # pipeline.sh passes --baseline explicitly
+rules:
+  - { metric: accuracy, task: "*", min: 0.85 }
+  - { metric: accuracy, task: "*", relative_to: baseline, min_delta: -0.01 }
+  - { metric: pr_auc, task: "*", relative_to: baseline, min_delta: -0.02 }
+  - { metric: ece, task: "*", max: 0.08 }
+  # Per-request p95, measured by forge train on the machine that trained the model.
+  - { metric: p95_latency_ms, max: 150 }
+# Locally there is no meaningful dollar cost, so trade quality against latency.
+pareto: { x: p95_latency_ms, y: pr_auc }
+select: knee

@@ -111,12 +111,27 @@ does, and it is the only use of the labels.
 
 ## Real training (`backend: peft`)
 
-`pip install -e '.[peft]'` installs torch, transformers, peft and datasets. Forge then wraps
-`transformers.Trainer` and `peft.get_peft_model` with a sequence-classification head and LoRA
-on the attention projections. It adds no training logic of its own. Imports are lazy, so the
-project installs and runs without these packages, and asking for `peft` without them fails
-fast with the install command. Real runs are reproducible up to GPU nondeterminism. Latency is
-measured and cost is `gpu_usd_per_hour × wall-clock`.
+`pip install -e '.[peft]'` installs torch, transformers, peft and accelerate. Forge then wraps
+`transformers.Trainer` and `peft.get_peft_model`: the base model (a decoder such as Llama, or
+an encoder) gets a fresh classification head, and LoRA adapters go on
+`lora.target_modules`. peft trains the head too. Forge adds no training logic of its own.
+
+- Imports are lazy, so the project installs and runs without these packages. Asking for
+  `peft` without them fails fast with the install command.
+- It runs on CUDA, Apple-silicon MPS or CPU, whichever `Trainer` picks. Llama-style
+  tokenizers without a pad token get `pad = eos`.
+- Latency is measured per request (one warm-up call first). Cost is
+  `gpu_usd_per_hour × wall-clock`.
+- The run directory gets the real adapter (`adapter_model.safetensors`), the tokenizer, the
+  loss curve with per-epoch validation loss, and `backend_info` (device, trainable/total
+  params, wall-clock).
+- Real runs are reproducible up to accelerator nondeterminism.
+
+Verified with torch 2.14, transformers 5.17, peft 0.22 and accelerate 1.16 on Apple MPS.
+`tests/test_forge_peft.py` fine-tunes a tiny Llama built locally (same architecture and
+tokenizer quirks as Llama 3.2) through this exact path. It runs whenever the stack is
+installed and is skipped otherwise. **Step-by-step guide for a real small Llama:
+[`examples/real/README.md`](../../examples/real/README.md).**
 
 ## Limitations
 
@@ -124,5 +139,5 @@ measured and cost is `gpu_usd_per_hour × wall-clock`.
   is not a predictor of real fine-tuning outcomes.
 - The peft path supports classification tasks (sequence classification). Generation tasks
   would need an SFT wrapper, such as `trl.SFTTrainer`.
-- The peft path is not exercised in this repository's tests (it needs model weights and a
-  training stack). Only its import and error handling are tested.
+- The peft path is tested on a tiny local Llama, not on full-size model weights (those need a
+  multi-GB, sometimes gated, download). Weights load in fp32: no quantisation or mixed precision.

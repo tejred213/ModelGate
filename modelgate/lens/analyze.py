@@ -33,7 +33,14 @@ from ..artifacts import (
 )
 from ..common.evaldata import Gold, build_task_data
 from ..common.io import now_iso, rnd
-from ..common.metrics import ClsData, compute, estimate, paired_delta, unavailable_reason
+from ..common.metrics import (
+    ClsData,
+    compute,
+    estimate,
+    higher_is_better,
+    paired_delta,
+    unavailable_reason,
+)
 from ..common.stats import DEFAULT_BOOTSTRAP, bootstrap_weights, ci95
 from .perturb import default_perturbations, smallest_stratum
 
@@ -242,6 +249,12 @@ def _findings(
     return out
 
 
+def _worse(metric: str, delta: float | None) -> bool:
+    if delta is None:
+        return False
+    return delta < 0 if higher_is_better(metric) else delta > 0
+
+
 def _fmt_cell(c: SensitivityCell) -> str:
     return f"{c.metric} moved {c.delta:+.3f} ({c.snr:.1f}x its CI half-width)"
 
@@ -256,10 +269,12 @@ def conclusions(report: SensitivityReport, skipped: Mapping[str, str]) -> list[s
         acc = cell.get((pname, "accuracy"))
         if acc is None or acc.detectable or acc.delta is None:
             continue
+        # Only metrics that moved in the *worse* direction count: a perturbation can improve
+        # a metric on an already-degenerate model, and that is not "catching a regression".
         loud = [
-            cell[(pname, m)]
+            c
             for m in HEADLINE_SENSITIVE
-            if (pname, m) in cell and cell[(pname, m)].detectable
+            if (c := cell.get((pname, m))) is not None and c.detectable and _worse(m, c.delta)
         ]
         if not loud:
             continue

@@ -105,6 +105,6 @@ def train_run(
             predict_split=cfg.predict_split,
         ),
     )
-    run.simulation = out.summary  # type: ignore[attr-defined]  # extra field (allowed)
+    run.backend_info = out.summary  # type: ignore[attr-defined]  # extra field (allowed)
     write_json(run_dir / "run.json", run)
     return run

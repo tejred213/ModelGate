@@ -1,0 +1,10 @@
+# Candidate: a 3.4x smaller Llama-architecture model (Apache-2.0, not gated). Is it good enough?
+base_model: HuggingFaceTB/SmolLM2-360M
+backend: peft
+lora: { rank: 16, alpha: 32, dropout: 0.05, target_modules: [q_proj, k_proj, v_proj, o_proj] }
+lr: 3.0e-4
+epochs: 3
+batch_size: 16
+max_seq_len: 128
+seed: 7
+notes: smaller model, rank 16 attention LoRA, 3 epochs

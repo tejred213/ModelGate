@@ -1,0 +1,14 @@
+# Sentiment task for real data. Same as examples/tasks/sentiment.yaml minus the offline stub
+# judge: that judge is a lexicon tuned to the synthetic demo reviews (Probe measures it at
+# kappa ~0.1 on real text). Grade by exact match, or plug in a real judge
+# (`judge: "my_pkg.judges:ApiJudge"`) and let `probe build` calibrate it.
+id: sentiment
+type: classification
+input_field: text
+label_field: label
+split: test
+labels: [neg, pos]
+positive_label: neg
+graders:
+  - type: exact
+metrics: [accuracy, f1_macro, pr_auc, ece, brier]

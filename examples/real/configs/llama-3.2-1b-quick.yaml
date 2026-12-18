@@ -1,0 +1,12 @@
+# Baseline: a quick, low-capacity LoRA on Llama 3.2 1B (attention q/v only, 1 epoch).
+# Gated model: accept Meta's license on its Hugging Face page, then `hf auth login`.
+base_model: meta-llama/Llama-3.2-1B
+backend: peft
+lora: { rank: 8, alpha: 16, dropout: 0.05, target_modules: [q_proj, v_proj] }
+lr: 2.0e-4
+epochs: 1
+batch_size: 8
+max_seq_len: 128          # raise to 256-512 for long inputs (costs memory and time)
+seed: 7
+# gpu_usd_per_hour: 1.20  # set to your GPU's hourly price to get a real cost axis
+notes: baseline - quick q/v-only LoRA

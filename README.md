@@ -8,7 +8,7 @@ CPU. The full demo, from raw data to a signed release report, takes about 6 seco
 
 ```bash
 pip install -e ".[dev]"
-pytest                          # 111 tests, ~10 s, no network, no GPU
+pytest                          # 113 tests, ~10 s, no network, no GPU
 bash examples/pipeline.sh       # end-to-end demo -> demo/release.html
 ```
 
@@ -146,6 +146,16 @@ the Pareto chart (log cost axis, CI bars, frontier, dashed threshold at baseline
 released candidate highlighted, hover and keyboard tooltips, table view), per-rule verdict
 tables with reasons, the caveats, and input hashes plus the signature.
 
+## Fine-tuning a real model
+
+To run the same pipeline on real LoRA fine-tunes of a small open model (Llama 3.2 1B,
+SmolLM2-360M, TinyLlama), follow [`examples/real/README.md`](examples/real/README.md):
+
+```bash
+pip install -e ".[dev,peft]"
+RAW=data/raw RATIOS=0.9,0.1,0 bash examples/real/pipeline.sh     # -> real-demo/release.html
+```
+
 ## Determinism and testing
 
 - Every artifact is byte-identical for identical input. The only time-varying field is
@@ -153,7 +163,7 @@ tables with reasons, the caveats, and input hashes plus the signature.
   MT19937 or SHA-256 of `(seed, name, id)`, never from Python's hash randomisation.
   `tests/test_pipeline.py` runs the pipeline in two processes with different
   `PYTHONHASHSEED` values and compares bytes.
-- 111 tests cover every acceptance criterion:
+- 113 tests cover every acceptance criterion:
   - Curator counts equal injected ground truth.
   - Probe lint flags a saturated set and a 10%-noise set, and calibration catches a
     position-biased judge.
@@ -184,8 +194,9 @@ DECISIONS.md    every judgement call made while building this, one line of ratio
 - **The demo models are simulated.** Forge's mock backend turns configs into quality, cost
   and latency through documented rules and a calibrated score simulator. Its job is to make
   the pipeline run anywhere and the trade-offs visible, not to predict real fine-tuning
-  outcomes. The real `peft` backend is written but not exercised in CI, since that needs
-  model weights and a training stack.
+  outcomes. For real models, the `peft` backend runs actual LoRA fine-tunes. It is tested end
+  to end on a tiny local Llama, but not on full-size weights. See
+  [`examples/real/README.md`](examples/real/README.md).
 - **The LLM judge is a stub.** `StubJudge` is a deterministic lexicon or reference judge for
   tests and demos. Real use means plugging in an API-backed judge through the `Judge`
   protocol, after which the calibration numbers are the ones that matter.

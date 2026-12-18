@@ -62,6 +62,12 @@ Each decision was made without asking, with a one-line reason. Newest at the bot
 - **Scores come from a calibrated binormal model with mostly shared noise** (0.8 shared, 0.6 own). Hard examples are hard for every model, as in reality, which makes paired comparisons meaningful.
 - **Forge writes predictions, not metrics.** `run.json` stays `evaluation_status: pending` until an evaluator fills it in, so training and judging stay separate concerns.
 - **The peft backend uses `transformers.Trainer` + `peft.get_peft_model` with a sequence-classification head**, not `trl`. `trl.SFTTrainer` is for generative SFT; for classification it would add a dependency without adding behaviour.
+- **The peft backend avoids `datasets`.** Trainer accepts any sized, indexable dataset, so a list of tokenised feature dicts replaces a heavy pyarrow/pandas dependency. The extra is torch, transformers, peft and `accelerate`; `Trainer` needs `accelerate` at runtime, and the original extra was missing it.
+- **It is compatible with transformers 4.46+ and 5.x.** Warmup is passed as an integer `warmup_steps` (5.x removed `warmup_ratio`). Only `input_ids`/`attention_mask` reach the model, because some tokenizers also emit `token_type_ids`, which decoder classifiers reject.
+- **Latency is measured per request after one untimed warm-up per distinct input length.** Accelerators compile kernels per input shape. A single warm-up left 13 of 872 SmolLM2 requests at 360–460 ms (against a 22 ms median), which pushed the mean above p95. With per-length warm-up, the max is 27 ms.
+- **Real data is graded without the stub judge** (`examples/real/tasks/`). The stub is a lexicon tuned to the synthetic reviews, and Probe's own calibration measured it at κ = 0.10 on SST-2.
+- **Backend details go in `run.json → backend_info`** (simulated profile for mock; device, params, wall-clock for peft). It was previously called `simulation`, which was wrong for real runs.
+- **Real runs are tested with a tiny Llama built locally** (word-level tokenizer, no pad token, 2 layers). It goes through the exact Llama 3.2 code path with no download. The test skips itself when the training stack is not installed.
 - **The demo's frozen test set is 300 examples**, so the 95% CIs are tight enough for the demo's verdicts to be decisive.
 
 ## Gate
@@ -76,6 +82,7 @@ Each decision was made without asking, with a one-line reason. Newest at the bot
 - **The cost axis switches to log scale when costs span more than 20×**, for both the chart and the knee normalisation. Otherwise the cheap candidates collapse into one pixel column.
 - **The HTML report is a pure function of `release.json`.** `gate verify` can then check the signature *and* re-render the page byte-for-byte, which also catches edits to the visible page. HMAC-SHA256 is used when `MODELGATE_SIGNING_KEY` is set, a SHA-256 digest otherwise.
 - **The chart follows the dataviz method**: an emphasis encoding (accent for the released run, gray for the rest), status colours only for verdicts and always with an icon and a label, text in text tokens, dashed reference lines labelled with their value, 24 px focusable hit targets, a table-view twin, and separate light and dark token steps. The accent was checked with the palette validator.
+- **The Lens headline only counts metrics that moved in the worse direction.** On an already-degenerate model, a "degradation" can improve PR-AUC. That is not catching a regression, and a real Llama run exposed it.
 - **Lens caveats are reported per policy.** A metric's blind spot is a note if another metric in the same policy catches it. It becomes a warning only when *no* policy metric can see the regression.
 
 ## Demo data

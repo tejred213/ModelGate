@@ -18,8 +18,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest==9.0.3", "ruff==0.17.7"]
-# Real LoRA backend for `forge train` (backend: peft). Never needed for tests or the demo.
-peft = ["torch>=2.2", "transformers>=4.44", "peft>=0.12", "datasets>=2.20"]
+# Real LoRA backend for `forge train` (backend: peft). Never needed for the demo.
+# Verified with torch 2.14, transformers 5.17, peft 0.22, accelerate 1.16 (Apple MPS).
+peft = ["torch>=2.2", "transformers>=4.46", "peft>=0.13", "accelerate>=1.0"]
 
 [project.scripts]
 modelgate = "modelgate.cli:main"

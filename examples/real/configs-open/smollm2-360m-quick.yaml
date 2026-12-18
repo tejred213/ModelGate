@@ -1,0 +1,10 @@
+# Baseline (open models, no Hugging Face approval needed): quick LoRA on SmolLM2-360M.
+base_model: HuggingFaceTB/SmolLM2-360M
+backend: peft
+lora: { rank: 8, alpha: 16, dropout: 0.05, target_modules: [q_proj, v_proj] }
+lr: 3.0e-4
+epochs: 1
+batch_size: 16
+max_seq_len: 128
+seed: 7
+notes: baseline - quick q/v-only LoRA on the smallest model

@@ -19,3 +19,6 @@ demo/
 /sensitivity.json
 /release.html
 /release.json
+# real-model runs (examples/real/pipeline.sh) and raw data, which may be private
+/real-demo*/
+/data/
